@@ -82,7 +82,8 @@ build_exe_options = {
         "pyshortcuts",
 
         # World-specific packages
-        "orjson",
+        "meteorjson",
+        "orjson",           # worlds not yet on meteorjson
         "aiohttp",          # sc2 world
         "requests",         # multiple worlds
         "google.protobuf",  # sc2 world
