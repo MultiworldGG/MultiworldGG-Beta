@@ -72,7 +72,7 @@ runs:
         ENEMIZER_DOWNLOAD_SUCCESS=false
         if [ "$RUNNER_OS" == "Windows" ]; then
           if curl -L --connect-timeout 15 --max-time 60 -o sni.zip "${SNI_DOWNLOAD_URL}"; then
-            if unzip -q sni.zip -d data/SNI && rm sni.zip; then
+            if 7z x -y -o"data/SNI" sni.zip > /dev/null && rm sni.zip; then
               SNI_DOWNLOAD_SUCCESS=true
             else
               echo "Failed to extract SNI ZIP file"
@@ -81,7 +81,7 @@ runs:
             echo "Failed to download SNI ZIP file"
           fi
           if curl -L --connect-timeout 15 --max-time 60 -o enemizer.zip "${ENEMIZER_DOWNLOAD_URL}"; then
-            if unzip -q enemizer.zip -d data/EnemizerCLI && rm enemizer.zip; then
+            if 7z x -y -o"data/EnemizerCLI" enemizer.zip > /dev/null && rm enemizer.zip; then
               ENEMIZER_DOWNLOAD_SUCCESS=true
             else
               echo "Failed to extract Enemizer ZIP file"
