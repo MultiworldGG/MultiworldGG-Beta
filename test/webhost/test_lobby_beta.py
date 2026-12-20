@@ -512,9 +512,9 @@ class TestLobbyRoutes(TestBase):
     def test_generate_blocks_over_local_generation_limit(self) -> None:
         lobby_id = self._make_lobby(title="Gen Limit Lobby", max_yamls_per_player=100)
         owner_pid = self._owner_player_id(lobby_id)
-        # 26 standard YAMLs exceeds LOBBY_LOCAL_GENERATION_YAML_LIMIT (25); the count
+        # 51 standard YAMLs exceeds LOBBY_LOCAL_GENERATION_YAML_LIMIT (50); the count
         # check runs before any roll_options validation, so plain content is fine.
-        for i in range(26):
+        for i in range(51):
             self._add_yaml(lobby_id, owner_pid, filename=f"p{i}.yaml", game="Clique")
 
         resp = self.owner_client.post(f"/api/lobby/{to_url(lobby_id)}/generate")

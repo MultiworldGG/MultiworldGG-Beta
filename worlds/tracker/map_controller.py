@@ -35,23 +35,33 @@ def _noop_coords(*_args) -> tuple[dict, dict, dict]:
     return {}, {}, {}
 
 
+def _parse_pack_json(data: bytes, name: str):
+    import json
+    from .jsonc import parse
+    text = data.decode("utf-8-sig")
+    try:
+        # jsonc's regexes can eat commas inside strings that hold escaped quotes.
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # jsonc's comment regex anchors on LF only.
+        return parse(text.replace("\r\n", "\n").replace("\r", "\n"), name=name)
+
+
 def load_json(pack, path):
     """Read a JSON resource from inside an installed apworld package;
     importlib.resources so zipimport (.apworld) installs work too."""
     import importlib.resources
-    import json
     ref = importlib.resources.files(pack)
     for part in path.lstrip("/").split("/"):
         ref = ref.joinpath(part)
-    return json.loads(ref.read_bytes().decode("utf-8-sig"))
+    return _parse_pack_json(ref.read_bytes(), path)
 
 
 def load_json_zip(pack, path):
-    import json
     import zipfile
     with zipfile.ZipFile(pack) as parentFile:
         with parentFile.open(path) as childFile:
-            return json.loads(childFile.read().decode('utf-8-sig'))
+            return _parse_pack_json(childFile.read(), path)
 
 
 def _nested_pack_folder(pack_ref) -> str:
@@ -109,6 +119,12 @@ def cmd_reload_pack(self) -> None:
         _refresh_ctx(ctx)
 
 
+def _detach(widget) -> None:
+    parent = getattr(widget, "parent", None)
+    if parent is not None:
+        parent.remove_widget(widget)
+
+
 class UTMapController:
     """Owns Poptracker pack/map state for one connected tracker context.
 
@@ -138,7 +154,6 @@ class UTMapController:
         ctx.location_icons = []
         ctx.root_pack_path = None
         ctx.map_id = None
-        ctx.use_split = True
         ctx.map_page = None
         ctx._map_tab_handle = None
         ctx._map_content = None
@@ -541,7 +556,7 @@ class UTMapController:
                     logger.error("Mixing of entrance and event names, map will refuse to load")
                     return
         ctx.coord_dict, ctx.deferred_dict, ctx.ldeferred_dict = ctx.map_page_coords_func(
-            coords, dcoords, dlcoords, ctx.use_split, ctx.ui.loc_size)
+            coords, dcoords, dlcoords, self.tracker_core.use_split, ctx.ui.loc_size)
         if ctx.tracker_world.location_setting_key:
             self.update_location_icon_coords()
 
@@ -591,6 +606,7 @@ class UTMapController:
         else:
             if ctx._map_tab_handle is not None:
                 ui.remove_client_tab(ctx._map_tab_handle)
+                _detach(ctx._map_content)
                 ctx._map_tab_handle = None
                 ctx._map_content = None
                 ctx.map_page = None
@@ -616,6 +632,7 @@ class UTMapController:
         else:
             if ctx._item_tab_handle is not None:
                 ui.remove_client_tab(ctx._item_tab_handle)
+                _detach(ctx._item_content)
                 ctx._item_tab_handle = None
                 ctx._item_content = None
             ctx.item_page = None

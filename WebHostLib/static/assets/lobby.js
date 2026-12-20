@@ -623,7 +623,7 @@
         if (localRequiredNotice) localRequiredNotice.style.display = forceLocalGeneration ? "" : "none";
         if (localRequiredText) localRequiredText.style.display = forceLocalGeneration ? "" : "none";
         if (localAlternativeText) localAlternativeText.style.display = forceLocalGeneration ? "none" : "";
-        if (largeLobbyNotice) largeLobbyNotice.style.display = data.total_yamls > 25 ? "" : "none";
+        if (largeLobbyNotice) largeLobbyNotice.style.display = data.total_yamls > 50 ? "" : "none";
         if (hasCustomYamls) {
             const missingGames = new Set();
             const upgradeGames = new Map(); // game name → version_warning string

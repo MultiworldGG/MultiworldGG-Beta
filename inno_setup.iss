@@ -53,7 +53,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}";
-Name: "deletelib"; Description: "Clean existing /lib folder and subfolders including /worlds (leave checked if unsure)"; Check: ShouldShowDeleteLibTask
 
 [Types]
 Name: "minimal"; Description: "Minimal installation"
@@ -725,6 +724,11 @@ Root: HKCR; Subkey: "{#MyAppName}apff4fepatch";                     ValueData: "
 Root: HKCR; Subkey: "{#MyAppName}apff4fepatch\DefaultIcon";         ValueData: "{app}\MultiworldGGLauncher.exe,0";                           ValueType: string;  ValueName: "";
 Root: HKCR; Subkey: "{#MyAppName}apff4fepatch\shell\open\command";  ValueData: """{app}\MultiworldGGLauncher.exe"" ""%1""";                  ValueType: string;  ValueName: "";
 
+Root: HKCR; Subkey: ".apffta";                                     ValueData: "{#MyAppName}apfftapatch";    Flags: uninsdeletevalue;       ValueType: string;  ValueName: "";
+Root: HKCR; Subkey: "{#MyAppName}apfftapatch";                     ValueData: "MultiworldGG Final Fantasy Tactics Advance Patch"; Flags: uninsdeletekey;       ValueType: string;  ValueName: "";
+Root: HKCR; Subkey: "{#MyAppName}apfftapatch\DefaultIcon";         ValueData: "{app}\MultiworldGGLauncher.exe,0";                        ValueType: string; ValueName: "";
+Root: HKCR; Subkey: "{#MyAppName}apfftapatch\shell\open\command";  ValueData: """{app}\MultiworldGGLauncher.exe"" ""%1""";               ValueType: string; ValueName: "";
+
 Root: HKCR; Subkey: ".apffvcd";                                     ValueData: "{#MyAppName}apffvcdpatch";        Flags: uninsdeletevalue;     ValueType: string;  ValueName: "";
 Root: HKCR; Subkey: "{#MyAppName}apffvcdpatch";                     ValueData: "MultiworldGG Final Fantasy 5 CD Patch"; Flags: uninsdeletekey;        ValueType: string;  ValueName: "";
 Root: HKCR; Subkey: "{#MyAppName}apffvcdpatch\DefaultIcon";         ValueData: "{app}\MultiworldGGLauncher.exe,0";                           ValueType: string;  ValueName: "";
@@ -962,11 +966,6 @@ begin
     Result := 'nr';
 end;
 
-function ShouldShowDeleteLibTask: Boolean;
-begin
-  Result := DirExists(ExpandConstant('{app}\lib'));
-end;
-
 function IsUpdaterRelaunch: Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
@@ -1014,7 +1013,7 @@ var
 begin
   if CurStep = ssInstall then
   begin
-    if WizardIsTaskSelected('deletelib') then
+    if DirExists(ExpandConstant('{app}\lib')) then
       DelTree(ExpandConstant('{app}\lib'), True, True, True);
   end
   else if CurStep = ssPostInstall then

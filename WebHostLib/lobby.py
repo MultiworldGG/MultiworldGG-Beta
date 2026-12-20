@@ -301,7 +301,7 @@ def lobby_view(lobby: UUID):
         select(func.count()).select_from(LobbyAuxiliaryApworld)
         .where(LobbyAuxiliaryApworld.lobby_id == lobby.id)
     ))
-    force_local_generation = has_custom or has_upgrade_apworld or has_auxiliary or yaml_count > 25
+    force_local_generation = has_custom or has_upgrade_apworld or has_auxiliary or yaml_count > 50
     is_full = lobby.max_players > 0 and player_count >= lobby.max_players
 
     meta = json.loads(lobby.meta)
