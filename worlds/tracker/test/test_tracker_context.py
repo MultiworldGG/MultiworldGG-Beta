@@ -388,6 +388,87 @@ class TestExplainEntrance(unittest.TestCase):
         self.assertEqual(logged, ["Entrance doesn't have a rule that supports explanation", "Parent region (Hub)"])
 
 
+class TestExplainGlitches(unittest.TestCase):
+    def _explain(self, entrance, glitches_state):
+        from worlds.tracker.TrackerClient import explain
+        printed = []
+        entrance.parent_region = SimpleNamespace(name="Hub", entrances=[])
+        regions = SimpleNamespace(location_cache={1: {}}, region_cache={1: {}}, entrance_cache={1: {"Door": entrance}})
+        core = SimpleNamespace(player_id=1, get_current_world=SimpleNamespace,
+                               multiworld=SimpleNamespace(regions=regions, get_entrance=lambda name, player: entrance))
+        ctx = SimpleNamespace(tracker_core=core, print_json=printed.append,
+                              updateTracker=lambda: SimpleNamespace(state="normal", glitches_state=glitches_state))
+        with self.assertLogs("Client", level="INFO"):
+            explain(ctx, "Door")
+        return printed
+
+    def _entrance(self, reachable):
+        return SimpleNamespace(
+            access_rule=SimpleNamespace(explain_json=lambda state: [{"type": "text", "text": f"via {state}"}]),
+            can_reach=lambda state: state in reachable)
+
+    def test_glitches_state_used_when_only_it_reaches(self):
+        printed = self._explain(self._entrance({"glitched"}), "glitched")
+        self.assertEqual(printed[-1], [{"type": "text", "text": "via glitched"}])
+        self.assertEqual(printed[0][1]["text"], "Glitches:")
+
+    def test_normal_state_kept_when_it_reaches(self):
+        printed = self._explain(self._entrance({"normal", "glitched"}), "glitched")
+        self.assertEqual(printed, [[{"type": "text", "text": "via normal"}]])
+
+
+class TestUpdateTrackerDeferredStatuses(unittest.TestCase):
+    def _statuses(self, entrance_reach, region_reach, loc_reach, connected=True):
+        from worlds.tracker.TrackerClient import TrackerGameContext
+        seen = {}
+
+        class Coord:
+            def __init__(self, name):
+                self.name = name
+
+            def update_status(self, name, status):
+                seen[name] = status
+
+        state, glitches = "normal", "glitched"
+        entrance = SimpleNamespace(name="E", connected_region=object() if connected else None,
+                                   can_reach=lambda st: st in entrance_reach)
+        region = SimpleNamespace(can_reach=lambda st: st in region_reach)
+        event = SimpleNamespace(name="Ev", address=None, parent_region=region,
+                                can_reach=lambda st: st in loc_reach)
+        world = SimpleNamespace(get_entrance=lambda name: entrance, get_locations=lambda: [event])
+        ret = SimpleNamespace(state=state, glitches_state=glitches, in_logic_locations=[], glitched_locations=[],
+                              events=[], hinted_locations=[], readable_locations=[], all_items={})
+        core = SimpleNamespace(
+            set_missing_locations=lambda *a: None, set_items_received=lambda *a: None, set_hints=lambda *a: None,
+            updateTracker=lambda: ret, get_current_world=lambda: world, ignored_locations=[], player_id=1,
+            locations_available=[], glitched_locations=[],
+            multiworld=SimpleNamespace(regions=SimpleNamespace(entrance_cache={1: {"E": entrance}})))
+        ctx = SimpleNamespace(
+            disconnected_intentionally=False, missing_locations=[], tracker_items_received=[], stored_data={},
+            team=0, slot=1, tracker_core=core, tracker_page=None, update_callback=None, region_callback=None,
+            events_callback=None, glitches_callback=None, tracker_world=object(), ui=object(),
+            server_locations=[], checked_locations=[], coord_dict={}, logical_path_entrances=[],
+            deferred_dict={"E": [Coord("E")]}, ldeferred_dict={"Ev": [Coord("Ev")]},
+            log_to_tab=lambda *a, **k: None, quit_after_update=False, waiting_on_entrances=False,
+            _map_controller=SimpleNamespace(update_items=lambda ret: None))
+        TrackerGameContext.updateTracker(ctx)
+        return seen
+
+    def test_glitch_only_reach(self):
+        seen = self._statuses({"glitched"}, {"glitched"}, {"glitched"})
+        self.assertEqual(seen, {"E": "glitched_passed", "Ev": "glitched_passed"})
+
+    def test_glitch_only_unconnected_and_rule_blocked(self):
+        seen = self._statuses({"glitched"}, {"glitched"}, set(), connected=False)
+        self.assertEqual(seen, {"E": "glitched_passable", "Ev": "glitched_passable"})
+
+    def test_normal_reach_wins_and_unreachable(self):
+        seen = self._statuses({"normal", "glitched"}, {"normal"}, {"normal"})
+        self.assertEqual(seen, {"E": "passed", "Ev": "passed"})
+        seen = self._statuses(set(), set(), set())
+        self.assertEqual(seen, {"E": "impassable", "Ev": "impassable"})
+
+
 class TestConnectedFinishesLoading(unittest.TestCase):
     def _connect(self, ctx):
         from worlds.tracker.TrackerClient import TrackerGameContext

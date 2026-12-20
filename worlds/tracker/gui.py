@@ -313,6 +313,16 @@ def _ensure_widgets():
     class ApLocationIcon(ApAsyncImage):
         pass
 
+    def show_tooltip(owner):
+        # display_tooltip is a no-op while the previous tip is still parented mid-dismiss.
+        from kivy.animation import Animation
+        from kivy.clock import Clock
+        tip = owner._tooltip
+        if tip.parent:
+            Animation.cancel_all(tip)
+            owner.remove_tooltip()
+        Clock.schedule_once(owner.display_tooltip, 0)
+
     class ApLocation(HoverBehavior, Widget, MDTooltip):
         locationDict = DictProperty()
         # kivymd's HoverBehavior dropped kvui's border_point; re-declare it as a
@@ -332,7 +342,7 @@ def _ensure_widgets():
 
         def on_enter(self):
             self._tooltip.text = self.get_text()
-            self.display_tooltip()
+            show_tooltip(self)
 
         def on_leave(self):
             self.animation_tooltip_dismiss()
@@ -411,10 +421,16 @@ def _ensure_widgets():
             path = any(status == "path" for status in entranceDict.values())
             passable = any(status == "passable" for status in entranceDict.values())
             impassable = any(status == "impassable" for status in entranceDict.values())
+            g_passable = any(status == "glitched_passable" for status in entranceDict.values())
+            g_passed = any(status == "glitched_passed" for status in entranceDict.values())
             if path:
                 self.color = "#" + get_ut_color("hinted")  # only entrances get the path status
             elif passable:
                 self.color = "#" + get_ut_color("in_logic")
+            elif g_passable:
+                self.color = "#" + get_ut_color("hinted_glitched")
+            elif g_passed:
+                self.color = "#" + get_ut_color("glitched")
             elif impassable:
                 self.color = "#" + get_ut_color("out_of_logic")
             else:
@@ -433,6 +449,10 @@ def _ensure_widgets():
                     color = get_ut_color("collected_light")
                 elif status == "passable":
                     color = get_ut_color("in_logic")
+                elif status == "glitched_passable":
+                    color = get_ut_color("hinted_glitched")
+                elif status == "glitched_passed":
+                    color = get_ut_color("glitched")
                 poptracker_entrance_mapping = ctx.tracker_world.poptracker_entrance_mapping
                 if poptracker_entrance_mapping:
                     try:
@@ -566,7 +586,7 @@ def _ensure_widgets():
             return self.grid.to_widget(x, y)
 
         def on_enter(self):
-            self.display_tooltip()
+            show_tooltip(self)
 
         def on_leave(self):
             self.animation_tooltip_dismiss()

@@ -488,11 +488,12 @@ class TestItemLayouts(unittest.TestCase):
 
 
 class TestLoadMap(unittest.TestCase):
-    def _setup(self, current_world, hide_excluded=False):
+    def _setup(self, current_world, hide_excluded=False, use_split=True):
         captured = []
         ctx = _ctx(ui=SimpleNamespace(), server_locations={1, 2, 3})
         core = _core(current_world=current_world)
         core.hide_excluded = hide_excluded
+        core.use_split = use_split
         core.multiworld = SimpleNamespace(regions=SimpleNamespace(entrance_cache={1: {}}))
         controller = UTMapController(ctx, core)
         ctx.map_page_coords_func = lambda coords, *_: captured.append(coords) or ({}, {}, {})
@@ -559,6 +560,13 @@ class TestLoadMap(unittest.TestCase):
         self._load(controller)
         self.assertEqual(captured, [{(10, 20): ([1], None)}])
         self.assertEqual(hidden, {"map1": []})
+
+    def test_split_setting_comes_from_tracker_core(self):
+        seen = []
+        ctx, controller, _ = self._setup(self._world({}), use_split=False)
+        ctx.map_page_coords_func = lambda coords, d, dl, use_split, size: seen.append(use_split) or ({}, {}, {})
+        self._load(controller)
+        self.assertEqual(seen, [False])
 
 
 class TestItemPanels(unittest.TestCase):
@@ -666,6 +674,37 @@ class TestNarratedActivate(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1], ("hide",))
         self.assertFalse(ctx._map_activation_pending)
         self.assertFalse(ctx._map_activated)
+
+
+class TestJsoncPackLoading(unittest.TestCase):
+    JSONC = b'\xef\xbb\xbf{\r\n  // comment\r\n  "url": "http://x.y/z", /* block */\r\n  "list": [1, 2,],\r\n}\r\n'
+    EXPECTED = {"url": "http://x.y/z", "list": [1, 2]}
+
+    def test_load_json_zip_tolerates_comments_and_trailing_commas(self):
+        from worlds.tracker.map_controller import load_json_zip
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "pack.zip")
+            with zipfile.ZipFile(path, "w") as pack:
+                pack.writestr("maps/maps.json", self.JSONC)
+            self.assertEqual(load_json_zip(path, "maps/maps.json"), self.EXPECTED)
+
+    def test_load_json_reads_package_resource(self):
+        from worlds.tracker.map_controller import load_json
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "jsoncpack", "maps"))
+            open(os.path.join(folder, "jsoncpack", "__init__.py"), "w").close()
+            with open(os.path.join(folder, "jsoncpack", "maps", "maps.json"), "wb") as f:
+                f.write(self.JSONC)
+            sys.path.insert(0, folder)
+            try:
+                self.assertEqual(load_json("jsoncpack", "/maps/maps.json"), self.EXPECTED)
+            finally:
+                sys.path.remove(folder)
+                sys.modules.pop("jsoncpack", None)
+
+    def test_strict_json_keeps_strings_with_escaped_quotes(self):
+        from worlds.tracker.map_controller import _parse_pack_json
+        self.assertEqual(_parse_pack_json(rb'{"a": ["x\",]", 1]}', "strict.json"), {"a": ['x",]', 1]})
 
 
 if __name__ == "__main__":

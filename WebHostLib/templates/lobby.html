@@ -299,8 +299,8 @@
                                     <span id="local-generation-alternative-text" {% if force_local_generation %}style="display:none"{% endif %}>
                                         {% if is_owner %}Alternatively, {% endif %}download a package of all YAMLs and APWorlds to generate locally
                                     </span>
-                                    <span id="large-lobby-local-notice" {% if yaml_count <= 25 %}style="display:none"{% endif %}>
-                                        Lobbies with more than 25 YAMLs cannot use server generation.
+                                    <span id="large-lobby-local-notice" {% if yaml_count <= 50 %}style="display:none"{% endif %}>
+                                        Lobbies with more than 50 YAMLs cannot use server generation.
                                     </span>
                                     <span id="package-incomplete-notice" style="display:none;">The package is currently incomplete, see below - download is possible either way:</span>
                                     <div id="missing-apworlds-notice" style="display:none; margin-top:8px;">

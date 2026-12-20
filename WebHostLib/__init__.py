@@ -130,7 +130,7 @@ app.config["PONY"] = {
 # flask-sqlalchemy configuration; populated by get_app() from the PONY dict
 app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DB_FILE}"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["MAX_ROLL"] = 20
+app.config["MAX_ROLL"] = 50
 app.config["CACHE_TYPE"] = "SimpleCache"
 app.config["CACHE_DEFAULT_TIMEOUT"] = 300  # 5 minutes default
 app.config["CACHE_KEY_PREFIX"] = "multiworld_"

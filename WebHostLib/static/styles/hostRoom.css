@@ -18,6 +18,26 @@
     color: var(--mw-sys-color-link);
 }
 
+#host-room .room-download{
+    display: block;
+    width: fit-content;
+    margin-top: 1rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 42px;
+    background-color: var(--mw-sys-color-primary);
+    color: var(--mw-sys-color-white) !important;
+    font-size: 0.85rem;
+}
+
+#host-room .room-download:hover{
+    background-color: var(--mw-sys-color-primary-container);
+}
+
+#host-room .room-download:focus-visible{
+    outline: 2px solid var(--mw-sys-color-white);
+    outline-offset: 2px;
+}
+
 #host-room input[type=text]{
     border: 1px solid var(--mw-sys-color-black);
     padding: 3px;
@@ -32,6 +52,10 @@
     margin-top: 20px;
     margin-bottom: 0.5rem;
     width: 100%;
+}
+
+#host-room .room-download + #slots-table{
+    margin-top: 0.5rem;
 }
 
 #host-room table th{

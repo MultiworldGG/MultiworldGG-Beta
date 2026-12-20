@@ -303,6 +303,13 @@ class WebHostContext(Context):
         engine = WebHostContext._db_engine
         with Session(engine) as session:
             room = session.get(Room, self.room_id)
+            if room is None:
+                if self.saving:
+                    self.saving = False
+                    self.logger.warning("Room %s no longer exists. Shutting down.", self.room_id)
+                    self.main_loop.call_soon_threadsafe(self.exit_event.set)
+                return True  # There is no room to retry saving.
+
             # Does not use Utils.restricted_dumps because we'd rather make a save than not make one
             room.multisave = pickle.dumps(self.get_save())
             # saving only occurs on activity, so we can "abuse" this information to mark this as last_activity
@@ -591,8 +598,9 @@ def run_server_process(
                     ctx.logger.info(f'Hosting game at {host}:{port}')
                     with Session(engine) as session:
                         room = session.get(Room, ctx.room_id)
-                        room.last_port = port
-                        session.commit()
+                        if room is not None:
+                            room.last_port = port
+                            session.commit()
                     del room
                 else:
                     ctx.logger.exception("Could not determine port. Likely hosting failure.")
@@ -611,8 +619,9 @@ def run_server_process(
             except Exception as e:
                 with Session(engine) as session:
                     room = session.get(Room, room_id)
-                    room.last_port = -1
-                    session.commit()
+                    if room is not None:
+                        room.last_port = -1
+                        session.commit()
                 del room
                 logger.exception(e)
                 raise
@@ -633,8 +642,9 @@ def run_server_process(
                     with Session(engine) as session:
                         # ensure the Room does not spin up again on its own, minute of safety buffer
                         room = session.get(Room, room_id)
-                        room.last_activity = Utils.utcnow() - datetime.timedelta(minutes=1, seconds=room.timeout)
-                        session.commit()
+                        if room is not None:
+                            room.last_activity = Utils.utcnow() - datetime.timedelta(minutes=1, seconds=room.timeout)
+                            session.commit()
                     del room
                     tear_down_logging(room_id)
                     logging.info(f"Shutting down room {room_id} on {name}.")

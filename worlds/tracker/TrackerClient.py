@@ -361,8 +361,6 @@ class TrackerGameContext(CommonContext):
     glitches_callback: Callable[[list[str]], bool] | None = None
     gen_error = None
     output_format = "Both"
-    hide_excluded = False
-    use_split = True
     re_gen_passthrough = None
     local_items: list[NetworkItem] = []
     waiting_on_entrances = False
@@ -498,6 +496,11 @@ class TrackerGameContext(CommonContext):
                         status = "passed"
                     else:
                         status = "passable"
+                elif updateTracker_ret.glitches_state and temp_entrance.can_reach(updateTracker_ret.glitches_state):
+                    if temp_entrance.connected_region:
+                        status = "glitched_passed"
+                    else:
+                        status = "glitched_passable"
                 else:
                     status = "impassable"
                 for coord in relevent_coords:
@@ -507,11 +510,18 @@ class TrackerGameContext(CommonContext):
                 relevent_coords = self.ldeferred_dict.get(loc.name,[])
                 if not relevent_coords:
                     continue
+                if not loc.parent_region:
+                    continue
                 if loc.parent_region.can_reach(updateTracker_ret.state):
                     if loc.can_reach(updateTracker_ret.state):
                         status = "passed"
                     else:
                         status = "passable"
+                elif updateTracker_ret.glitches_state and loc.parent_region.can_reach(updateTracker_ret.glitches_state):
+                    if loc.can_reach(updateTracker_ret.glitches_state):
+                        status = "glitched_passed"
+                    else:
+                        status = "glitched_passable"
                 else:
                     status = "impassable"
                 for coord in relevent_coords:
@@ -649,7 +659,6 @@ class TrackerGameContext(CommonContext):
                         logger.error("Internal generation failed, something has gone wrong")
                         logger.error("Run the /faris_asked command and post the results in the discord")
                         return #if this has failed we don't want to even try anything else
-                    self.use_split = self.tracker_core.use_split
                     self.load_seed_data()
                     self._map_controller.build_tracker_world(connected_cls)
                     if self.tracker_world:
@@ -856,6 +865,9 @@ def explain(ctx: TrackerGameContext, dest_name: str):
             return
         location = ctx.tracker_core.multiworld.get_location(dest_name, ctx.tracker_core.player_id)
         if hasattr(location.access_rule,"explain_json"):
+            if tracker_struct.glitches_state and location.can_reach(tracker_struct.glitches_state) and not location.can_reach(state):
+                state = tracker_struct.glitches_state
+                ctx.print_json([{"type":"text","text":"using "},{"type":"color","color":"yellow","text":"Glitches:"}])
             ctx.print_json(location.access_rule.explain_json(state))
         elif location.access_rule is Location.access_rule:
             logger.info("Location has a default access rule")
@@ -864,9 +876,15 @@ def explain(ctx: TrackerGameContext, dest_name: str):
         parent_region = location.parent_region
     elif dest_name in region_names:
         parent_region = ctx.tracker_core.multiworld.get_region(dest_name,ctx.tracker_core.player_id)
+        if tracker_struct.glitches_state and parent_region.can_reach(tracker_struct.glitches_state) and not parent_region.can_reach(state):
+            state = tracker_struct.glitches_state
+            ctx.print_json([{"type":"text","text":"using "},{"type":"color","color":"yellow","text":"Glitches:"}])
     elif dest_name in entrance_names:
         location = ctx.tracker_core.multiworld.get_entrance(dest_name, ctx.tracker_core.player_id)
         if hasattr(location.access_rule,"explain_json"):
+            if tracker_struct.glitches_state and location.can_reach(tracker_struct.glitches_state) and not location.can_reach(state):
+                state = tracker_struct.glitches_state
+                ctx.print_json([{"type":"text","text":"using "},{"type":"color","color":"yellow","text":"Glitches:"}])
             ctx.print_json(location.access_rule.explain_json(state))
         elif location.access_rule is Entrance.access_rule:
             logger.info("Entrance has a default access rule")

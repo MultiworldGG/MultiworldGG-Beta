@@ -313,3 +313,128 @@ class TestHostFakeRoom(TestBase):
         for handler in handlers:
             if isinstance(handler, logging.FileHandler):
                 self.assertTrue(handler.stream is None or handler.stream.closed)
+
+
+class TestDownloadRoomMultidata(TestBase):
+    def setUp(self) -> None:
+        import pickle
+        import zlib
+        from WebHostLib.models import db, commit, GameDataPackage, Room, Seed
+
+        super().setUp()
+        self.owner = uuid4()
+        self.stranger = uuid4()
+        self.checksum = "dl-test-checksum"
+        self.package = {"item_name_to_id": {"Item": 1}, "location_name_to_id": {"Loc": 2}}
+        multidata = {"datapackage": {"Game": {"checksum": self.checksum}}, "marker": "placements"}
+        with self.app.app_context():
+            if GameDataPackage.get(checksum=self.checksum) is None:
+                db.session.add(GameDataPackage(checksum=self.checksum, data=pickle.dumps(self.package)))
+            seed = Seed(multidata=bytes([3]) + zlib.compress(pickle.dumps(multidata)), owner=self.owner)
+            db.session.flush()
+            room = Room(seed_id=seed.id, owner=self.owner, tracker=uuid4())
+            db.session.flush()
+            self.room_id, self.seed_id = room.id, seed.id
+            commit()
+
+    def tearDown(self) -> None:
+        from sqlalchemy import delete
+        from WebHostLib.models import db, commit, GameDataPackage, Room, RoomCoOwner, Seed
+
+        with self.app.app_context():
+            db.session.execute(delete(RoomCoOwner).where(RoomCoOwner.room_id == self.room_id))
+            db.session.execute(delete(Room).where(Room.id == self.room_id))
+            db.session.execute(delete(Seed).where(Seed.id == self.seed_id))
+            db.session.execute(delete(GameDataPackage).where(GameDataPackage.checksum == self.checksum))
+            commit()
+
+    def _client_as(self, session_id: UUID):
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session["_id"] = session_id
+        return client
+
+    def _url(self, room_id: UUID) -> str:
+        with self.app.test_request_context():
+            return url_for("download_room_multidata", room_id=room_id)
+
+    def test_owner_gets_multidata_with_restored_datapackage(self) -> None:
+        import pickle
+        import zlib
+
+        response = self._client_as(self.owner).get(self._url(self.room_id))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+        self.assertIn(".archipelago", response.headers["Content-Disposition"])
+        data = response.get_data()
+        multidata = MultiServer.Context.decompress(data)
+        self.assertEqual(multidata["marker"], "placements")
+        self.assertEqual(multidata["datapackage"]["Game"], self.package)
+        self.assertEqual(data[0], 3)
+        self.assertEqual(pickle.loads(zlib.decompress(data[1:])), multidata)
+
+    def test_co_owner_allowed(self) -> None:
+        from WebHostLib.models import db, commit, RoomCoOwner
+
+        with self.app.app_context():
+            db.session.add(RoomCoOwner(room_id=self.room_id, session_id=self.stranger, granted_by=self.owner))
+            commit()
+        self.assertEqual(self._client_as(self.stranger).get(self._url(self.room_id)).status_code, 200)
+
+    def test_non_owner_refused(self) -> None:
+        self.assertEqual(self._client_as(self.stranger).get(self._url(self.room_id)).status_code, 403)
+
+    def test_anonymous_refused(self) -> None:
+        self.assertEqual(self.app.test_client().get(self._url(self.room_id)).status_code, 403)
+
+    def test_room_from_foreign_seed_refused(self) -> None:
+        """A room created from someone else's shared seed link must not expose that seed's multidata."""
+        from WebHostLib.models import db, commit, Room
+
+        with self.app.app_context():
+            room = Room(seed_id=self.seed_id, owner=self.stranger, tracker=uuid4())
+            db.session.flush()
+            foreign_room_id = room.id
+            commit()
+        try:
+            self.assertEqual(self._client_as(self.stranger).get(self._url(foreign_room_id)).status_code, 403)
+        finally:
+            from sqlalchemy import delete
+            with self.app.app_context():
+                db.session.execute(delete(Room).where(Room.id == foreign_room_id))
+                commit()
+
+    def test_missing_room(self) -> None:
+        missing = uuid5(uuid4(), "")
+        self.assertEqual(self._client_as(self.owner).get(self._url(missing)).status_code, 404)
+
+    def test_unavailable_datapackage(self) -> None:
+        from sqlalchemy import delete
+        from WebHostLib.models import db, commit, GameDataPackage
+
+        with self.app.app_context():
+            db.session.execute(delete(GameDataPackage).where(GameDataPackage.checksum == self.checksum))
+            commit()
+        self.assertEqual(self._client_as(self.owner).get(self._url(self.room_id)).status_code, 409)
+
+
+class TestSaveDeletedRoom(TestBase):
+    def test_save_without_room_stops_saving_and_exits(self) -> None:
+        from unittest.mock import MagicMock
+        from WebHostLib.customserver import WebHostContext
+
+        ctx = MagicMock(spec=["room_id", "saving", "logger", "main_loop", "exit_event"])
+        ctx.room_id = uuid4()
+        ctx.saving = True
+        with self.app.app_context():
+            from WebHostLib.models import db
+            previous = WebHostContext._db_engine
+            WebHostContext._db_engine = db.engine
+            try:
+                self.assertTrue(WebHostContext._save(ctx))
+                self.assertTrue(WebHostContext._save(ctx, True))
+            finally:
+                WebHostContext._db_engine = previous
+        self.assertFalse(ctx.saving)
+        ctx.main_loop.call_soon_threadsafe.assert_called_once_with(ctx.exit_event.set)
+        ctx.logger.warning.assert_called_once()
